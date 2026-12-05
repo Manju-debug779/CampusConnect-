@@ -624,7 +624,7 @@ def admin_login():
     next_url = request.args.get("next") or request.form.get("next") or url_for("index")
     if request.method == "POST":
         username = (request.form.get("username") or "").strip()
-        password = request.form.get("password") or ""
+        password = (request.form.get("password") or "").strip()
 
         expected_user = (
             os.environ.get("ADMIN_USERNAME")
@@ -635,20 +635,68 @@ def admin_login():
             os.environ.get("ADMIN_PASSWORD")
             or os.environ.get("ROOT_ADMIN_PASSWORD")
             or "admin123"
-        )
+        ).strip()
+        admin_email = (
+            os.environ.get("ROOT_ADMIN_EMAIL")
+            or os.environ.get("MAIL_USERNAME")
+            or "manjunatha65564@gmail.com"
+        ).strip()
 
-        if username == expected_user and password == expected_pass:
+        if username and password and username == expected_user and password == expected_pass:
+            otp_code, expires_at = generate_otp()
+            try:
+                send_otp_email(admin_email, "Administrator", otp_code)
+            except Exception as exc:
+                flash(f"Could not send Admin 2-Step OTP: {exc}", "error")
+                return render_template("admin_login.html", next_url=next_url)
+
             session.clear()
-            session["is_admin"] = True
-            session["user_name"] = username
-            session["user_email"] = os.environ.get("ROOT_ADMIN_EMAIL", username)
-            session["user_role"] = "admin"
-            flash("Logged in as Administrator.", "success")
-            return redirect(next_url)
+            session["pending_admin_user"] = username
+            session["pending_admin_email"] = admin_email
+            session["pending_admin_otp"] = otp_code
+            session["pending_admin_expires"] = expires_at
+            session["pending_admin_next"] = next_url
+            flash(f"Step 1 verified. A 6-digit OTP was sent to {admin_email}.", "success")
+            return redirect(url_for("admin_verify_otp"))
 
-        flash("Invalid administrator credentials.", "error")
+        flash("Invalid administrator username or password.", "error")
 
     return render_template("admin_login.html", next_url=next_url)
+
+
+@app.route("/admin/verify-otp", methods=["GET", "POST"])
+def admin_verify_otp():
+    admin_email = session.get("pending_admin_email")
+    expected_otp = session.get("pending_admin_otp")
+    expires_at = session.get("pending_admin_expires")
+
+    if not admin_email or not expected_otp or not expires_at:
+        flash("Please complete Step 1 of Admin login first.", "error")
+        return redirect(url_for("admin_login"))
+
+    if request.method == "POST":
+        entered_otp = (request.form.get("otp") or "").strip()
+        if int(time.time()) > int(expires_at):
+            session.clear()
+            flash("Admin OTP expired. Please log in again.", "error")
+            return redirect(url_for("admin_login"))
+
+        if not secrets.compare_digest(entered_otp, str(expected_otp)):
+            flash("Invalid 6-digit Admin OTP.", "error")
+            return render_template("admin_verify_otp.html", email=admin_email)
+
+        username = session.get("pending_admin_user", "admin")
+        next_url = session.get("pending_admin_next") or url_for("index")
+
+        session.clear()
+        session["is_admin"] = True
+        session["user_name"] = username
+        session["user_email"] = admin_email
+        session["user_role"] = "admin"
+        flash("2-Step Verification complete. Logged in as Administrator.", "success")
+        return redirect(next_url)
+
+    return render_template("admin_verify_otp.html", email=admin_email)
 
 
 @app.route("/logout", methods=["POST"])
