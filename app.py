@@ -123,6 +123,10 @@ def init_db() -> None:
         if "receipt_no" not in pay_cols:
             conn.execute("ALTER TABLE fee_payments ADD COLUMN receipt_no TEXT")
 
+        fee_cols = [r[1] for r in conn.execute("PRAGMA table_info(fee_items)").fetchall()]
+        if "admin_email" not in fee_cols:
+            conn.execute("ALTER TABLE fee_items ADD COLUMN admin_email TEXT")
+
         course_count = conn.execute("SELECT COUNT(*) FROM courses").fetchone()[0]
         if course_count == 0:
             conn.executemany(
@@ -1060,6 +1064,7 @@ def admin_add_fee():
     course_id_raw = (request.form.get("course_id") or "").strip()
     semester = (request.form.get("semester") or "").strip()
     due_date = (request.form.get("due_date") or "").strip()
+    admin_email = (session.get("user_email") or os.environ.get("ROOT_ADMIN_EMAIL") or "").strip().lower()
 
     try:
         amount_val = float(amount_raw)
@@ -1075,10 +1080,10 @@ def admin_add_fee():
 
     db.execute(
         """
-        INSERT INTO fee_items (title, fee_category, amount, course_id, semester, due_date)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO fee_items (title, fee_category, amount, course_id, semester, due_date, admin_email)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
-        (title, fee_category, amount_val, course_id, sem_val, due_date or None),
+        (title, fee_category, amount_val, course_id, sem_val, due_date or None, admin_email or None),
     )
     db.commit()
     flash(f"{fee_category} item added.", "success")
@@ -1188,7 +1193,7 @@ def download_fee_receipt(fee_id: int):
     row = db.execute(
         """
         SELECT fp.student_name, fp.student_email, fp.receipt_no, fp.paid_at,
-               fi.title, fi.fee_category, fi.amount, fi.semester,
+               fi.title, fi.fee_category, fi.amount, fi.semester, fi.admin_email,
                c.code AS course_code
         FROM fee_payments fp
         JOIN fee_items fi ON fp.fee_id = fi.id
@@ -1202,11 +1207,13 @@ def download_fee_receipt(fee_id: int):
         flash("Payment receipt not found for your account.", "error")
         return redirect(url_for("index"))
 
+    admin_mail = row["admin_email"] or os.environ.get("ROOT_ADMIN_EMAIL") or "N/A"
     pdf_bytes = build_receipt_pdf_bytes([
         "CAMPUSCONNECT - FEE PAYMENT RECEIPT",
         f"Receipt No: {row['receipt_no'] or f'CC-{fee_id}'}",
         f"Student Name: {row['student_name']}",
         f"Student Email: {row['student_email']}",
+        f"Admin Email: {admin_mail}",
         f"Course / Semester: {row['course_code'] or 'All'} / {row['semester'] or 'All'}",
         f"Fee Category: {row['fee_category']}",
         f"Fee Title: {row['title']}",
