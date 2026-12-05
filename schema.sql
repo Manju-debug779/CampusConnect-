@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS users (
     course_id INTEGER,
     semester TEXT,
     is_verified INTEGER NOT NULL DEFAULT 0,
+    is_suspended INTEGER NOT NULL DEFAULT 0,
+    suspended_until INTEGER,
     otp_code TEXT,
     otp_expires_at INTEGER,
     FOREIGN KEY (course_id) REFERENCES courses(id)
@@ -100,7 +102,23 @@ CREATE TABLE IF NOT EXISTS fee_payments (
     fee_id INTEGER NOT NULL,
     student_email TEXT NOT NULL,
     student_name TEXT NOT NULL,
+    receipt_no TEXT,
     paid_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(fee_id, student_email),
     FOREIGN KEY (fee_id) REFERENCES fee_items(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS semester_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_email TEXT NOT NULL,
+    course_id INTEGER NOT NULL,
+    semester TEXT NOT NULL,
+    subject_code TEXT,
+    subject_name TEXT NOT NULL,
+    credits REAL NOT NULL DEFAULT 4.0,
+    grade_point REAL NOT NULL DEFAULT 0.0,
+    letter_grade TEXT NOT NULL DEFAULT 'P',
+    status TEXT NOT NULL DEFAULT 'PASS',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
 );
