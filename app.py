@@ -75,6 +75,7 @@ app.config["UPLOAD_FOLDER"] = os.environ.get(
     "UPLOAD_FOLDER", DEFAULT_UPLOAD_FOLDER
 )
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+app.config["SESSION_PERMANENT"] = False
 
 
 def get_db() -> sqlite3.Connection:
@@ -342,6 +343,7 @@ def student_login():
             and check_password_hash(user["password_hash"], password)
         ):
             session.clear()
+            session.permanent = False
             session["user_id"] = user["id"]
             session["user_name"] = user["name"]
             session["user_email"] = user["email"]
@@ -490,6 +492,7 @@ def verify_otp():
         db.commit()
 
         session.clear()
+        session.permanent = False
         session["user_id"] = user["id"]
         session["user_name"] = user["name"]
         session["user_email"] = user["email"]
@@ -601,6 +604,7 @@ def institutional_login():
                 and check_password_hash(user["password_hash"], password)
             ):
                 session.clear()
+                session.permanent = False
                 session["user_id"] = user["id"]
                 session["user_name"] = user["name"]
                 session["user_email"] = user["email"]
@@ -651,6 +655,7 @@ def admin_login():
                 return render_template("admin_login.html", next_url=next_url)
 
             session.clear()
+            session.permanent = False
             session["pending_admin_user"] = username
             session["pending_admin_email"] = admin_email
             session["pending_admin_otp"] = otp_code
@@ -689,6 +694,7 @@ def admin_verify_otp():
         next_url = session.get("pending_admin_next") or url_for("index")
 
         session.clear()
+        session.permanent = False
         session["is_admin"] = True
         session["user_name"] = username
         session["user_email"] = admin_email
