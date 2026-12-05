@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}CampusConnect — Academic E-Library{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --navy: #0f172a;
+      --indigo: #312e81;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --accent: #0d9488;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+      --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 4px 10px -6px rgba(15, 23, 42, 0.04);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(180deg, #eef2ff 0%, #f8fafc 240px, #f1f5f9 100%);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    .navbar {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+      color: #fff;
+      padding: 0.9rem 1.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.16);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 1.2rem;
+      letter-spacing: -0.3px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, #3b82f6, #14b8a6);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }
+    .nav-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 0.45rem 0.85rem;
+      border-radius: 9px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #fff;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .nav-btn:hover { background: rgba(255, 255, 255, 0.2); transform: translateY(-1px); }
+    .nav-btn.primary {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      border-color: transparent;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.4);
+    }
+    .user-chip {
+      background: rgba(255, 255, 255, 0.12);
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+    .container { max-width: 1140px; margin: 1.75rem auto; padding: 0 1.25rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .flash {
+      padding: 0.85rem 1.1rem;
+      border-radius: 10px;
+      margin-bottom: 1rem;
+      font-size: 0.92rem;
+      font-weight: 500;
+      border-left: 4px solid;
+    }
+    .flash.success { background: #ecfdf5; color: #065f46; border-color: #10b981; }
+    .flash.error { background: #fef2f2; color: #991b1b; border-color: #ef4444; }
+    label { display: block; font-weight: 600; margin-bottom: 0.35rem; font-size: 0.87rem; color: #334155; }
+    input, select, textarea {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      font-size: 0.94rem;
+      font-family: inherit;
+      margin-bottom: 1rem;
+      background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+      border: none;
+      padding: 0.62rem 1.15rem;
+      border-radius: 9px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 0.9rem;
+      transition: all 0.18s ease;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28); }
+    .btn-secondary { background: #475569; }
+    .btn-secondary:hover { background: #334155; box-shadow: none; }
+    .btn-danger { background: #dc2626; }
+    .btn-danger:hover { background: #b91c1c; box-shadow: none; }
+    .badge {
+      display: inline-block;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #e0e7ff;
+      color: #1e3a8a;
+    }
+    .badge.teal { background: #ccfbf1; color: #115e59; }
+    .badge.amber { background: #fef3c7; color: #92400e; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <a class="brand" href="{{ url_for('index') if is_authenticated else url_for('student_login') }}">
+      CampusConnect <span class="brand-badge">E-Library</span>
+    </a>
+    <nav>
+      {% if is_authenticated %}
+        <a class="nav-btn" href="{{ url_for('index') }}">E-Library Home</a>
+        {% if is_institutional %}
+          <a class="nav-btn primary" href="{{ url_for('add_resource') }}">+ Add PYQ / Notes</a>
+          <a class="nav-btn" href="{{ url_for('add_subject') }}">+ Subject</a>
+          <a class="nav-btn" href="{{ url_for('add_course') }}">+ Course</a>
+          <a class="nav-btn" href="{{ url_for('create_notice') }}">+ Notice</a>
+        {% endif %}
+        {% if is_admin %}
+          <a class="nav-btn" href="{{ url_for('manage_staff') }}">Role Credentials</a>
+        {% endif %}
+        <span class="user-chip">
+          {{ current_user_name }} · {{ current_role|upper }}{% if current_course_code %} ({{ current_course_code }} {{ current_semester }}){% endif %}
+        </span>
+        <form method="POST" action="{{ url_for('logout') }}" style="display:inline; margin:0;">
+          <button type="submit" class="nav-btn">Logout</button>
+        </form>
+      {% else %}
+        <a class="nav-btn primary" href="{{ url_for('student_login') }}">Student Login</a>
+        <a class="nav-btn" href="{{ url_for('signup') }}">Student Register</a>
+        <a class="nav-btn" href="{{ url_for('institutional_login') }}">Institutional Login</a>
+        <a class="nav-btn" href="{{ url_for('admin_login') }}">Admin</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Publish Notice — CampusConnect{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:560px; margin:1.5rem auto;">
+  <h2 style="margin-top:0;">Publish Institutional Notice</h2>
+  <form method="POST" action="{{ url_for('create_notice') }}">
+    <label for="title">Notice Title *</label>
+    <input type="text" id="title" name="title" placeholder="e.g., Internal Exam Timetable" required>
+
+    <label for="audience_type">Target Audience *</label>
+    <select id="audience_type" name="audience_type" required>
+      <option value="ALL">All Students (Entire Institution)</option>
+      <option value="COURSE">Specific Course (All Semesters 1–6)</option>
+      <option value="COURSE_SEM">Specific Course + Specific Semester</option>
+    </select>
+
+    <label for="course_id">Course (Required if Course or Course + Semester selected)</label>
+    <select id="course_id" name="course_id">
+      <option value="">-- Select Course --</option>
+      {% for c in courses %}
+        <option value="{{ c.id }}">{{ c.code }} — {{ c.name }}</option>
+      {% endfor %}
+    </select>
+
+    <label for="semester">Semester (Required if Course + Semester selected)</label>
+    <select id="semester" name="semester">
+      <option value="">-- Select Semester --</option>
+      {% for sem in semester_options %}
+        <option value="{{ sem }}">{{ sem }}</option>
+      {% endfor %}
+    </select>
+
+    <label for="message">Message *</label>
+    <textarea id="message" name="message" rows="4" required></textarea>
+
+    <button type="submit" class="btn">Publish Notice</button>
+    <a href="{{ url_for('index') }}" class="btn btn-secondary">Back</a>
+  </form>
+</div>
+{% endblock %}

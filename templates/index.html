@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}CampusConnect — E-Library & Notices{% endblock %}
+
+{% block content %}
+<div class="card" style="background: linear-gradient(135deg, #1e1b4b 0%, #1d4ed8 100%); color: #fff; border: none;">
+  <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem;">
+    <div>
+      <span style="background:rgba(255,255,255,0.16); padding:0.25rem 0.7rem; border-radius:999px; font-size:0.78rem; font-weight:700;">
+        VERIFIED DIGITAL E-LIBRARY
+      </span>
+      <h1 style="margin:0.5rem 0 0.25rem 0; font-size:1.65rem;">
+        {% if is_scoped_student %}
+          {{ current_course_code }} — {{ current_semester }} Study Hub
+        {% else %}
+          CampusConnect E-Library &amp; Academic Portal
+        {% endif %}
+      </h1>
+      <p style="margin:0; color:#dbeafe; font-size:0.95rem;">
+        Access verified lecture notes, previous year question papers (PYQs), and official department notices.
+      </p>
+    </div>
+    <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+      <div style="background:rgba(255,255,255,0.12); padding:0.75rem 1.1rem; border-radius:12px; text-align:center;">
+        <div style="font-size:1.35rem; font-weight:800;">{{ stats.total_count }}</div>
+        <div style="font-size:0.75rem; color:#cbd5e1;">Total Files</div>
+      </div>
+      <div style="background:rgba(255,255,255,0.12); padding:0.75rem 1.1rem; border-radius:12px; text-align:center;">
+        <div style="font-size:1.35rem; font-weight:800;">{{ stats.notes_count }}</div>
+        <div style="font-size:0.75rem; color:#cbd5e1;">Notes</div>
+      </div>
+      <div style="background:rgba(255,255,255,0.12); padding:0.75rem 1.1rem; border-radius:12px; text-align:center;">
+        <div style="font-size:1.35rem; font-weight:800;">{{ stats.pyq_count }}</div>
+        <div style="font-size:0.75rem; color:#cbd5e1;">PYQs</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Institutional Notices Section -->
+<div class="card">
+  <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom:0.85rem;">
+    <h3 style="margin:0;">📢 Institutional Notices</h3>
+    {% if not is_scoped_student %}
+    <form method="GET" action="{{ url_for('index') }}" style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
+      <select name="notice_course_id" style="width:auto; margin:0;">
+        <option value="">All Courses</option>
+        <option value="ALL" {% if filters.notice_course_id == 'ALL' %}selected{% endif %}>General (All Students)</option>
+        {% for c in courses %}
+          <option value="{{ c.id }}" {% if filters.notice_course_id == c.id|string %}selected{% endif %}>{{ c.code }}</option>
+        {% endfor %}
+      </select>
+      <select name="notice_semester" style="width:auto; margin:0;">
+        <option value="">All Semesters (1–6)</option>
+        {% for sem in semester_options %}
+          <option value="{{ sem }}" {% if filters.notice_semester == sem %}selected{% endif %}>{{ sem }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-secondary">Filter Notices</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if notices %}
+    {% for n in notices %}
+      <div style="border-top:1px solid var(--border); padding:0.85rem 0;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:0.5rem;">
+          <strong style="font-size:1rem;">{{ n.title }}</strong>
+          <div>
+            <span class="badge amber">
+              {% if n.audience_type == 'ALL' %}ALL STUDENTS{% elif n.audience_type == 'COURSE' %}{{ n.course_code }} (All Sems){% else %}{{ n.course_code }} · {{ n.semester }}{% endif %}
+            </span>
+            <span style="font-size:0.8rem; color:var(--muted);">by {{ n.posted_by_name }} ({{ n.posted_by_role|upper }})</span>
+          </div>
+        </div>
+        <p style="margin:0.4rem 0 0 0; font-size:0.93rem; color:#334155;">{{ n.message }}</p>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p style="color:var(--muted); margin:0;">No notices posted for this selection.</p>
+  {% endif %}
+</div>
+
+<!-- Subjects Overview -->
+<div class="card">
+  <h3 style="margin-top:0;">
+    📚 {% if is_scoped_student %}Your {{ current_semester }} Subjects{% else %}Subjects Directory{% endif %}
+  </h3>
+  {% if subjects %}
+    <div style="display:flex; flex-wrap:wrap; gap:0.6rem;">
+      {% for s in subjects %}
+        <div style="background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:0.55rem 0.85rem; font-size:0.88rem; display:flex; align-items:center; gap:0.6rem;">
+          <span><strong>{{ s.course_code }} {{ s.semester }}</strong> · {{ s.name }} {% if s.code %}<span style="color:var(--muted);">({{ s.code }})</span>{% endif %}</span>
+          {% if is_institutional %}
+            <a href="{{ url_for('edit_subject', subject_id=s.id) }}" style="color:var(--primary); font-weight:700; text-decoration:none;">Edit</a>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p style="color:var(--muted); margin:0;">No subjects available yet.</p>
+  {% endif %}
+</div>
+
+<!-- Search & Filter E-Library -->
+<div class="card">
+  <h3 style="margin-top:0;">🔍 Search E-Library</h3>
+  <form method="GET" action="{{ url_for('index') }}" class="grid-2">
+    <div>
+      <label>Keyword</label>
+      <input type="text" name="q" value="{{ filters.q }}" placeholder="Search title, subject, or code...">
+    </div>
+    {% if not is_scoped_student %}
+    <div>
+      <label>Course</label>
+      <select name="course_id">
+        <option value="">All Courses</option>
+        {% for c in courses %}
+          <option value="{{ c.id }}" {% if filters.course_id == c.id|string %}selected{% endif %}>{{ c.code }} — {{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label>Semester</label>
+      <select name="semester">
+        <option value="">All Semesters</option>
+        {% for sem in semester_options %}
+          <option value="{{ sem }}" {% if filters.semester == sem %}selected{% endif %}>{{ sem }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div>
+      <label>Subject</label>
+      <select name="subject_id">
+        <option value="">All Subjects</option>
+        {% for s in subjects %}
+          <option value="{{ s.id }}" {% if filters.subject_id == s.id|string %}selected{% endif %}>{{ s.course_code }} {{ s.semester }} — {{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label>Material Type</label>
+      <select name="type">
+        <option value="">All (Notes &amp; PYQs)</option>
+        <option value="Notes" {% if filters.type == 'Notes' %}selected{% endif %}>Notes</option>
+        <option value="PYQ" {% if filters.type == 'PYQ' %}selected{% endif %}>PYQ</option>
+      </select>
+    </div>
+    <div>
+      <label>Year</label>
+      <select name="year">
+        <option value="">All Years</option>
+        {% for y in years %}
+          <option value="{{ y }}" {% if filters.year == y|string %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="display:flex; align-items:flex-end; gap:0.5rem;">
+      <button type="submit" class="btn">Search</button>
+      <a href="{{ url_for('index') }}" class="btn btn-secondary">Reset</a>
+    </div>
+  </form>
+</div>
+
+<!-- E-Library Resources List -->
+{% if resources %}
+  {% for r in resources %}
+    <div class="card" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem;">
+      <div>
+        <span class="badge">{{ r.course_code }} · {{ r.subject_semester }}</span>
+        <span class="badge teal">{{ r.resource_type }}</span>
+        {% if r.year %}<span class="badge amber">{{ r.year }}</span>{% endif %}
+        <h3 style="margin:0.45rem 0 0.2rem 0; font-size:1.12rem;">{{ r.title }}</h3>
+        <div style="font-size:0.88rem; color:var(--muted);">
+          Subject: <strong>{{ r.subject_name }}</strong> {% if r.subject_code %}({{ r.subject_code }}){% endif %}
+        </div>
+        {% if r.description %}
+          <p style="margin:0.4rem 0 0 0; font-size:0.9rem; color:#334155;">{{ r.description }}</p>
+        {% endif %}
+      </div>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.55rem;">
+        {% if r.resource_url %}
+          <a class="btn" href="{{ r.resource_url }}" target="_blank" rel="noopener">Open PDF / Link</a>
+        {% elif r.file_path %}
+          <a class="btn" href="{{ url_for('serve_file', filename=r.file_path) }}" target="_blank">View</a>
+          <a class="btn btn-secondary" href="{{ url_for('serve_file', filename=r.file_path, download=1) }}">Download</a>
+        {% endif %}
+        <form method="POST" action="{{ url_for('upvote_resource', resource_id=r.id) }}" style="margin:0;">
+          <button type="submit" class="btn btn-secondary">▲ {{ r.upvotes }}</button>
+        </form>
+        {% if is_admin %}
+          <form method="POST" action="{{ url_for('delete_resource', resource_id=r.id) }}" style="margin:0;" onsubmit="return confirm('Delete this resource?');">
+            <button type="submit" class="btn btn-danger">Delete</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="card">
+    <p style="margin:0; color:var(--muted);">No notes or PYQs found matching your filter yet.</p>
+  </div>
+{% endif %}
+{% endblock %}

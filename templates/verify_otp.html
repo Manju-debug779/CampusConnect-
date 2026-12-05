@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Verify Email OTP — CampusConnect{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:440px; margin:2rem auto;">
+  <h2 style="margin-top:0;">Verify Your Email</h2>
+  <p style="color:var(--muted);">Enter the 6-digit verification code sent to <strong>{{ email }}</strong>.</p>
+  <form method="POST" action="{{ url_for('verify_otp') }}">
+    <label for="otp">6-Digit OTP *</label>
+    <input type="text" id="otp" name="otp" maxlength="6" placeholder="123456" required>
+    <button type="submit" class="btn" style="width:100%;">Verify Account →</button>
+  </form>
+  <form method="POST" action="{{ url_for('resend_otp') }}" style="margin-top:0.75rem;">
+    <button type="submit" class="btn btn-secondary" style="width:100%;">Resend OTP</button>
+  </form>
+</div>
+{% endblock %}

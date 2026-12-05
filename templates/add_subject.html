@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Add Subject — CampusConnect{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:520px; margin:1.5rem auto;">
+  <h2 style="margin-top:0;">Add Subject</h2>
+  <form method="POST" action="{{ url_for('add_subject') }}">
+    <label for="course_id">Course *</label>
+    <select id="course_id" name="course_id" required>
+      <option value="">-- Select Course --</option>
+      {% for c in courses %}
+        <option value="{{ c.id }}">{{ c.code }} — {{ c.name }}</option>
+      {% endfor %}
+    </select>
+
+    <label for="semester">Semester *</label>
+    <select id="semester" name="semester" required>
+      <option value="">-- Select Semester --</option>
+      {% for sem in semester_options %}
+        <option value="{{ sem }}">{{ sem }}</option>
+      {% endfor %}
+    </select>
+
+    <label for="name">Subject Name *</label>
+    <input type="text" id="name" name="name" placeholder="e.g., Operating Systems" required>
+
+    <label for="code">Subject Code</label>
+    <input type="text" id="code" name="code" placeholder="e.g., BCA501">
+
+    <button type="submit" class="btn">Save Subject</button>
+    <a href="{{ url_for('add_course') }}" class="btn btn-secondary">+ Add New Course</a>
+  </form>
+</div>
+{% endblock %}

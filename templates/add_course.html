@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Add Course — CampusConnect{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:560px; margin:1rem auto;">
+  <h2 style="margin-top:0;">Add New Course</h2>
+  <form method="POST" action="{{ url_for('add_course') }}">
+    <label for="code">Course Code *</label>
+    <input type="text" id="code" name="code" placeholder="e.g., BCA, BSC, BCOM, MCA" required>
+
+    <label for="name">Full Course Name *</label>
+    <input type="text" id="name" name="name" placeholder="e.g., Bachelor of Science" required>
+
+    <label for="total_semesters">Total Semesters</label>
+    <input type="number" id="total_semesters" name="total_semesters" value="6" min="1" max="10">
+
+    <button type="submit" class="btn">Add Course</button>
+    <a href="{{ url_for('index') }}" class="btn btn-secondary">Back</a>
+  </form>
+</div>
+
+<div class="card" style="max-width:560px; margin:1rem auto;">
+  <h3 style="margin-top:0;">Available Courses</h3>
+  {% for c in courses %}
+    <div style="border-top:1px solid var(--border); padding:0.5rem 0;">
+      <strong>{{ c.code }}</strong> — {{ c.name }} ({{ c.total_semesters }} Semesters)
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}
