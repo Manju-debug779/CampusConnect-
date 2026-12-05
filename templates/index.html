@@ -12,11 +12,11 @@
         {% if is_scoped_student %}
           {{ current_course_code }} — {{ current_semester }} Overview
         {% else %}
-          Academic Records &amp; Fee Portal
+          Academic Records, Results &amp; Fee Portal
         {% endif %}
       </h1>
       <p style="margin:0; color:#dbeafe; font-size:0.93rem;">
-        View Internal Marks, Attendance, and University / Exam / Event Fees — or click PYQ Hub to access question papers.
+        Internal Marks, Attendance, UUCMS-style Semester Results &amp; SGPA, and University / Exam / Event Fees with PDF Receipts.
       </p>
     </div>
     <div>
@@ -33,13 +33,14 @@
     <div>
       <h3 style="margin:0;">Admin Quick Actions</h3>
       <p style="margin:0.2rem 0 0 0; color:var(--muted); font-size:0.86rem;">
-        Click a button to open that form. Saved items appear in the result tables below.
+        Click a button to open that form. Saved items appear in the result sections below.
       </p>
     </div>
     <div style="display:flex; flex-wrap:wrap; gap:0.55rem;">
       <button type="button" class="btn" onclick="toggleAdminPanel('panel-internal')">+ Add Internal</button>
       <button type="button" class="btn btn-teal" onclick="toggleAdminPanel('panel-attendance')">+ Add Attendance</button>
       <button type="button" class="btn btn-secondary" onclick="toggleAdminPanel('panel-fee')">+ Add Fee</button>
+      <button type="button" class="btn" onclick="toggleAdminPanel('panel-result')">+ Add Sem Result</button>
     </div>
   </div>
 
@@ -167,30 +168,72 @@
       </div>
     </form>
   </div>
+
+  <div id="panel-result" style="display:none; margin-top:1.25rem; padding-top:1.25rem; border-top:1px solid var(--border);">
+    <h4 style="margin:0 0 0.75rem 0;">Add UUCMS Semester Result Subject Row</h4>
+    <form method="POST" action="{{ url_for('admin_add_semester_result') }}" class="grid-2">
+      <div>
+        <label for="r_email">Student Email *</label>
+        <input type="email" id="r_email" name="student_email" placeholder="student@college.edu" required>
+      </div>
+      <div>
+        <label for="r_subj">Subject Name *</label>
+        <input type="text" id="r_subj" name="subject_name" placeholder="Database Management Systems" required>
+      </div>
+      <div>
+        <label for="r_course">Course *</label>
+        <select id="r_course" name="course_id" required>
+          {% for c in courses %}
+            <option value="{{ c.id }}">{{ c.code }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="r_sem">Semester *</label>
+        <select id="r_sem" name="semester" required>
+          {% for sem in semester_options %}
+            <option value="{{ sem }}">{{ sem }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="r_code">Subject Code</label>
+        <input type="text" id="r_code" name="subject_code" placeholder="BCA503">
+      </div>
+      <div>
+        <label for="r_cred">Credits *</label>
+        <input type="number" step="0.5" id="r_cred" name="credits" value="4" required>
+      </div>
+      <div>
+        <label for="r_gp">Grade Point (0 - 10) *</label>
+        <input type="number" step="0.1" id="r_gp" name="grade_point" value="8.5" required>
+      </div>
+      <div>
+        <label for="r_grade">Grade &amp; Result Status *</label>
+        <div class="grid-2" style="gap:0.5rem; margin-bottom:0;">
+          <input type="text" id="r_grade" name="letter_grade" value="A+" placeholder="A+" style="margin-bottom:0;" required>
+          <select id="r_status" name="status" style="margin-bottom:0;" required>
+            <option value="PASS">PASS</option>
+            <option value="FAIL">FAIL</option>
+          </select>
+        </div>
+      </div>
+      <div style="grid-column: 1 / -1;">
+        <button type="submit" class="btn">Save Semester Result Row</button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <script>
   function toggleAdminPanel(targetId) {
-    const panels = ["panel-internal", "panel-attendance", "panel-fee"];
+    const panels = ["panel-internal", "panel-attendance", "panel-fee", "panel-result"];
     for (const id of panels) {
       const el = document.getElementById(id);
       if (!el) continue;
       el.style.display = (id === targetId && el.style.display === "none") ? "block" : "none";
     }
   }
-
-  // Auto-logout Admin only when leaving/closing the page
-  let adminLeaving = false;
-  function triggerAdminLogout() {
-    if (adminLeaving) return;
-    adminLeaving = true;
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon("{{ url_for('logout') }}");
-    } else {
-      fetch("{{ url_for('logout') }}", { method: "POST", keepalive: true });
-    }
-  }
-  window.addEventListener("pagehide", triggerAdminLogout);
 </script>
 {% endif %}
 
@@ -254,6 +297,58 @@
 </div>
 
 <div class="card">
+  <h3 style="margin-top:0;">Semester Results (UUCMS Statement)</h3>
+  {% if semester_result_groups %}
+    {% for grp in semester_result_groups %}
+      <div style="border:1px solid var(--border); border-radius:10px; padding:1rem; margin-bottom:1rem; background:#f8fafc;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.75rem;">
+          <div>
+            <strong>{{ grp.course_code }} · {{ grp.semester }}</strong>
+            {% if not is_scoped_student %}<span style="color:var(--muted); font-size:0.84rem;"> — {{ grp.student_email }}</span>{% endif %}
+          </div>
+          <div style="display:flex; gap:0.5rem; align-items:center;">
+            <span class="badge">SGPA: {{ '%.2f'|format(grp.sgpa) }}</span>
+            <span class="badge {% if grp.overall_status == 'PASS' %}green{% else %}red{% endif %}">
+              {{ grp.overall_status }}
+            </span>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Subject</th>
+              <th>Credits</th>
+              <th>Grade Pt</th>
+              <th>Grade</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in grp.rows %}
+              <tr>
+                <td>{{ row.subject_code or '—' }}</td>
+                <td><strong>{{ row.subject_name }}</strong></td>
+                <td>{{ row.credits }}</td>
+                <td>{{ row.grade_point }}</td>
+                <td><span class="badge">{{ row.letter_grade }}</span></td>
+                <td>
+                  <span class="badge {% if row.status == 'PASS' %}green{% else %}red{% endif %}">
+                    {{ row.status }}
+                  </span>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p style="color:var(--muted); margin:0;">No semester results published yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
   <h3 style="margin-top:0;">Fees Payment (University Fees, Exam Fees &amp; Event Fees)</h3>
   {% if fees %}
     <table>
@@ -263,7 +358,7 @@
           <th>Title</th>
           <th>Scope</th>
           <th>Amount</th>
-          <th>Action</th>
+          <th>Action / Receipt</th>
         </tr>
       </thead>
       <tbody>
@@ -278,6 +373,9 @@
             <td>
               {% if f.id in paid_fee_ids %}
                 <span class="badge green">Paid</span>
+                <a href="{{ url_for('download_fee_receipt', fee_id=f.id) }}" class="btn btn-teal" style="padding:0.35rem 0.7rem; font-size:0.78rem; margin-left:0.35rem;">
+                  Download PDF
+                </a>
               {% else %}
                 <form method="POST" action="{{ url_for('pay_fee', fee_id=f.id) }}" style="margin:0;">
                   <button type="submit" class="btn" style="padding:0.42rem 0.85rem; font-size:0.82rem;">Pay Now</button>
