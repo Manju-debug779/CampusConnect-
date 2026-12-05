@@ -6,6 +6,7 @@ import uuid
 from functools import wraps
 from flask import (
     Flask,
+    Response,
     flash,
     g,
     jsonify,
@@ -111,6 +112,16 @@ def init_db() -> None:
         conn.execute("PRAGMA foreign_keys = ON;")
         with open(schema_path, "r", encoding="utf-8") as f:
             conn.executescript(f.read())
+
+        user_cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "is_suspended" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN is_suspended INTEGER NOT NULL DEFAULT 0")
+        if "suspended_until" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN suspended_until INTEGER")
+
+        pay_cols = [r[1] for r in conn.execute("PRAGMA table_info(fee_payments)").fetchall()]
+        if "receipt_no" not in pay_cols:
+            conn.execute("ALTER TABLE fee_payments ADD COLUMN receipt_no TEXT")
 
         course_count = conn.execute("SELECT COUNT(*) FROM courses").fetchone()[0]
         if course_count == 0:
@@ -265,6 +276,58 @@ def send_otp_email(to_email: str, name: str, otp_code: str) -> None:
         raise RuntimeError(f"Brevo API error ({response.status_code}): {response.text}")
 
 
+def _pdf_escape(text: str) -> str:
+    return (
+        (text or "")
+        .replace("\\", "\\\\")
+        .replace("(", "\\(")
+        .replace(")", "\\)")
+    )
+
+
+def build_receipt_pdf_bytes(lines: list[str]) -> bytes:
+    content_ops = ["BT", "/F1 12 Tf", "50 740 Td", "18 TL"]
+    for idx, line in enumerate(lines):
+        if idx == 0:
+            content_ops.append(f"/F1 15 Tf ({_pdf_escape(line)}) Tj /F1 11 Tf T*")
+        else:
+            content_ops.append(f"({_pdf_escape(line)}) Tj T*")
+    content_ops.append("ET")
+    stream_data = "\n".join(content_ops).encode("latin-1", errors="replace")
+
+    obj1 = b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+    obj2 = b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+    obj3 = (
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n"
+    )
+    obj4 = b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
+    obj5 = (
+        f"5 0 obj\n<< /Length {len(stream_data)} >>\nstream\n".encode("ascii")
+        + stream_data
+        + b"\nendstream\nendobj\n"
+    )
+
+    body = obj1 + obj2 + obj3 + obj4 + obj5
+    header = b"%PDF-1.4\n"
+    offsets = []
+    pos = len(header)
+    for obj in (obj1, obj2, obj3, obj4, obj5):
+        offsets.append(pos)
+        pos += len(obj)
+
+    xref_pos = pos
+    xref = [f"xref\n0 {len(offsets) + 1}\n0000000000 65535 f \n".encode("ascii")]
+    for off in offsets:
+        xref.append(f"{off:010d} 00000 n \n".encode("ascii"))
+
+    trailer = (
+        f"trailer\n<< /Size {len(offsets) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return header + body + b"".join(xref) + trailer
+
+
 @app.errorhandler(RequestEntityTooLarge)
 def handle_large_file(error):
     flash("File is too large. Maximum allowed size is 25 MB.", "error")
@@ -321,20 +384,50 @@ def student_login():
     db = get_db()
     next_url = request.args.get("next") or request.form.get("next") or url_for("index")
 
+    institutional_accounts = db.execute(
+        """
+        SELECT id, name, email, role
+        FROM users
+        WHERE role = 'hod' AND is_verified = 1
+        ORDER BY name ASC
+        """
+    ).fetchall()
+
     if request.method == "POST":
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
 
         user = db.execute(
             """
-            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.course_id, u.semester, u.is_verified,
-                   c.code AS course_code
+            SELECT u.id, u.name, u.email, u.password_hash, u.role, u.course_id, u.semester,
+                   u.is_verified, u.is_suspended, u.suspended_until, c.code AS course_code
             FROM users u
             LEFT JOIN courses c ON u.course_id = c.id
             WHERE u.email = ?
             """,
             (email,),
         ).fetchone()
+
+        if user and user["is_suspended"] == 1:
+            now = int(time.time())
+            until = user["suspended_until"]
+            if until and now >= int(until):
+                db.execute(
+                    "UPDATE users SET is_suspended = 0, suspended_until = NULL WHERE id = ?",
+                    (user["id"],),
+                )
+                db.commit()
+            else:
+                if until:
+                    until_str = time.strftime("%d %b %Y, %I:%M %p", time.localtime(int(until)))
+                    flash(f"Your account is suspended until {until_str}.", "error")
+                else:
+                    flash("Your account has been permanently suspended by Admin.", "error")
+                return render_template(
+                    "login.html",
+                    next_url=next_url,
+                    institutional_accounts=institutional_accounts,
+                )
 
         if (
             user
@@ -358,15 +451,6 @@ def student_login():
             return redirect(next_url)
 
         flash("Invalid student email/password or account not yet verified.", "error")
-
-    institutional_accounts = db.execute(
-        """
-        SELECT id, name, email, role
-        FROM users
-        WHERE role = 'hod' AND is_verified = 1
-        ORDER BY name ASC
-        """
-    ).fetchall()
 
     return render_template(
         "login.html",
@@ -705,8 +789,8 @@ def admin_verify_otp():
     return render_template("admin_verify_otp.html", email=admin_email)
 
 
-@app.route("/logout", methods=["POST"])
-@app.route("/admin/logout", methods=["POST"])
+@app.route("/logout", methods=["GET", "POST"])
+@app.route("/admin/logout", methods=["GET", "POST"])
 def logout():
     session.clear()
     flash("You have been logged out.", "success")
@@ -771,6 +855,16 @@ def index():
             """,
             (student_email,),
         ).fetchall()
+        raw_results = db.execute(
+            """
+            SELECT sr.*, c.code AS course_code
+            FROM semester_results sr
+            JOIN courses c ON sr.course_id = c.id
+            WHERE sr.student_email = ?
+            ORDER BY sr.semester ASC, sr.id ASC
+            """,
+            (student_email,),
+        ).fetchall()
     else:
         marks = db.execute(
             """
@@ -788,6 +882,47 @@ def index():
             ORDER BY a.id DESC
             """
         ).fetchall()
+        raw_results = db.execute(
+            """
+            SELECT sr.*, c.code AS course_code
+            FROM semester_results sr
+            JOIN courses c ON sr.course_id = c.id
+            ORDER BY sr.id DESC
+            """
+        ).fetchall()
+
+    grouped_results_map = {}
+    for r in raw_results:
+        key = (r["student_email"], r["course_code"], r["semester"])
+        if key not in grouped_results_map:
+            grouped_results_map[key] = {
+                "student_email": r["student_email"],
+                "course_code": r["course_code"],
+                "semester": r["semester"],
+                "rows": [],
+                "total_credits": 0.0,
+                "weighted_points": 0.0,
+                "all_pass": True,
+            }
+        grp = grouped_results_map[key]
+        grp["rows"].append(r)
+        cred = float(r["credits"] or 0.0)
+        gp = float(r["grade_point"] or 0.0)
+        grp["total_credits"] += cred
+        grp["weighted_points"] += cred * gp
+        if (r["status"] or "").upper() != "PASS":
+            grp["all_pass"] = False
+
+    semester_result_groups = []
+    for grp in grouped_results_map.values():
+        sgpa = (
+            round(grp["weighted_points"] / grp["total_credits"], 2)
+            if grp["total_credits"] > 0
+            else 0.0
+        )
+        grp["sgpa"] = sgpa
+        grp["overall_status"] = "PASS" if grp["all_pass"] and grp["rows"] else "FAIL"
+        semester_result_groups.append(grp)
 
     if is_scoped_student:
         fees = db.execute(
@@ -825,6 +960,7 @@ def index():
         notices=notices,
         marks=marks,
         attendance_rows=attendance_rows,
+        semester_result_groups=semester_result_groups,
         fees=fees,
         paid_fee_ids=paid_fee_ids,
         is_scoped_student=is_scoped_student,
@@ -949,6 +1085,64 @@ def admin_add_fee():
     return redirect(url_for("index"))
 
 
+@app.route("/admin/add-semester-result", methods=["POST"])
+@admin_required
+def admin_add_semester_result():
+    db = get_db()
+    student_email = (request.form.get("student_email") or "").strip().lower()
+    course_id_raw = (request.form.get("course_id") or "").strip()
+    semester = (request.form.get("semester") or "").strip()
+    subject_code = (request.form.get("subject_code") or "").strip().upper()
+    subject_name = (request.form.get("subject_name") or "").strip()
+    letter_grade = (request.form.get("letter_grade") or "A").strip().upper()
+    status = (request.form.get("status") or "PASS").strip().upper()
+
+    try:
+        credits = float((request.form.get("credits") or "4").strip())
+        grade_point = float((request.form.get("grade_point") or "8").strip())
+    except ValueError:
+        credits = 0
+        grade_point = -1
+
+    if (
+        not student_email
+        or not course_id_raw.isdigit()
+        or semester not in SEMESTER_OPTIONS
+        or not subject_name
+        or credits <= 0
+        or grade_point < 0
+    ):
+        flash("Please enter valid semester result details.", "error")
+        return redirect(url_for("index"))
+
+    if status not in ("PASS", "FAIL"):
+        status = "FAIL" if letter_grade in ("F", "AB") or grade_point == 0 else "PASS"
+
+    db.execute(
+        """
+        INSERT INTO semester_results (
+            student_email, course_id, semester, subject_code, subject_name,
+            credits, grade_point, letter_grade, status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            student_email,
+            int(course_id_raw),
+            semester,
+            subject_code or None,
+            subject_name,
+            credits,
+            grade_point,
+            letter_grade,
+            status,
+        ),
+    )
+    db.commit()
+    flash("Semester result row saved.", "success")
+    return redirect(url_for("index"))
+
+
 @app.route("/fees/pay/<int:fee_id>", methods=["POST"])
 @login_required
 def pay_fee(fee_id: int):
@@ -961,16 +1155,72 @@ def pay_fee(fee_id: int):
         flash("Fee item not found.", "error")
         return redirect(url_for("index"))
 
+    existing = db.execute(
+        "SELECT receipt_no FROM fee_payments WHERE fee_id = ? AND student_email = ?",
+        (fee_id, student_email),
+    ).fetchone()
+    receipt_no = (
+        existing["receipt_no"]
+        if existing and existing["receipt_no"]
+        else f"CC-{fee_id}-{secrets.token_hex(3).upper()}"
+    )
+
     db.execute(
         """
-        INSERT OR IGNORE INTO fee_payments (fee_id, student_email, student_name)
-        VALUES (?, ?, ?)
+        INSERT INTO fee_payments (fee_id, student_email, student_name, receipt_no)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(fee_id, student_email) DO UPDATE SET
+            receipt_no = COALESCE(fee_payments.receipt_no, excluded.receipt_no)
         """,
-        (fee_id, student_email, student_name),
+        (fee_id, student_email, student_name, receipt_no),
     )
     db.commit()
-    flash(f"Payment completed for '{fee['title']}'.", "success")
+    flash(f"Payment completed for '{fee['title']}'. Receipt: {receipt_no}", "success")
     return redirect(url_for("index"))
+
+
+@app.route("/fees/receipt/<int:fee_id>")
+@login_required
+def download_fee_receipt(fee_id: int):
+    db = get_db()
+    student_email = (session.get("user_email") or "").strip().lower()
+
+    row = db.execute(
+        """
+        SELECT fp.student_name, fp.student_email, fp.receipt_no, fp.paid_at,
+               fi.title, fi.fee_category, fi.amount, fi.semester,
+               c.code AS course_code
+        FROM fee_payments fp
+        JOIN fee_items fi ON fp.fee_id = fi.id
+        LEFT JOIN courses c ON fi.course_id = c.id
+        WHERE fp.fee_id = ? AND fp.student_email = ?
+        """,
+        (fee_id, student_email),
+    ).fetchone()
+
+    if not row:
+        flash("Payment receipt not found for your account.", "error")
+        return redirect(url_for("index"))
+
+    pdf_bytes = build_receipt_pdf_bytes([
+        "CAMPUSCONNECT - FEE PAYMENT RECEIPT",
+        f"Receipt No: {row['receipt_no'] or f'CC-{fee_id}'}",
+        f"Student Name: {row['student_name']}",
+        f"Student Email: {row['student_email']}",
+        f"Course / Semester: {row['course_code'] or 'All'} / {row['semester'] or 'All'}",
+        f"Fee Category: {row['fee_category']}",
+        f"Fee Title: {row['title']}",
+        f"Amount Paid: INR {float(row['amount']):.2f}",
+        f"Payment Date: {row['paid_at']}",
+        "Status: PAID",
+    ])
+
+    filename = f"receipt_{row['receipt_no'] or fee_id}.pdf"
+    return Response(
+        pdf_bytes,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.route("/pyq-hub")
@@ -1147,6 +1397,60 @@ def manage_staff():
     return render_template("manage_staff.html", staff_list=staff_list)
 
 
+@app.route("/admin/students", methods=["GET", "POST"])
+@admin_required
+def admin_students():
+    db = get_db()
+    if request.method == "POST":
+        action = (request.form.get("action") or "").strip()
+        student_id_raw = (request.form.get("student_id") or "").strip()
+        if not student_id_raw.isdigit():
+            flash("Invalid student selection.", "error")
+            return redirect(url_for("admin_students"))
+
+        student_id = int(student_id_raw)
+        if action == "suspend":
+            duration_type = (request.form.get("duration_type") or "permanent").strip()
+            days_raw = (request.form.get("days") or "0").strip()
+            now = int(time.time())
+
+            if duration_type == "temporary" and days_raw.isdigit() and int(days_raw) > 0:
+                until_ts = now + (int(days_raw) * 86400)
+                db.execute(
+                    "UPDATE users SET is_suspended = 1, suspended_until = ? WHERE id = ? AND role = 'student'",
+                    (until_ts, student_id),
+                )
+                flash(f"Student suspended for {days_raw} day(s).", "success")
+            else:
+                db.execute(
+                    "UPDATE users SET is_suspended = 1, suspended_until = NULL WHERE id = ? AND role = 'student'",
+                    (student_id,),
+                )
+                flash("Student permanently suspended.", "success")
+            db.commit()
+        elif action == "unsuspend":
+            db.execute(
+                "UPDATE users SET is_suspended = 0, suspended_until = NULL WHERE id = ? AND role = 'student'",
+                (student_id,),
+            )
+            db.commit()
+            flash("Student suspension lifted.", "success")
+
+        return redirect(url_for("admin_students"))
+
+    students = db.execute(
+        """
+        SELECT u.id, u.name, u.email, u.semester, u.is_suspended, u.suspended_until,
+               c.code AS course_code
+        FROM users u
+        LEFT JOIN courses c ON u.course_id = c.id
+        WHERE u.role = 'student'
+        ORDER BY u.id DESC
+        """
+    ).fetchall()
+    return render_template("admin_students.html", students=students, now_ts=int(time.time()))
+
+
 @app.route("/add-course", methods=["GET", "POST"])
 @institutional_required
 def add_course():
@@ -1175,6 +1479,16 @@ def add_course():
     return render_template("add_course.html", courses=courses)
 
 
+@app.route("/admin/delete-course/<int:course_id>", methods=["POST"])
+@admin_required
+def admin_delete_course(course_id: int):
+    db = get_db()
+    db.execute("DELETE FROM courses WHERE id = ?", (course_id,))
+    db.commit()
+    flash("Course deleted.", "success")
+    return redirect(url_for("add_course"))
+
+
 @app.route("/add-subject", methods=["GET", "POST"])
 @institutional_required
 def add_subject():
@@ -1189,7 +1503,15 @@ def add_subject():
 
         if not course_id_raw.isdigit() or semester not in SEMESTER_OPTIONS or not name:
             flash("Course, Semester, and Subject Name are required.", "error")
-            return render_template("add_subject.html", courses=courses)
+            subjects = db.execute(
+                """
+                SELECT s.*, c.code AS course_code
+                FROM subjects s
+                JOIN courses c ON s.course_id = c.id
+                ORDER BY c.code ASC, s.semester ASC, s.name ASC
+                """
+            ).fetchall()
+            return render_template("add_subject.html", courses=courses, subjects=subjects)
 
         try:
             db.execute(
@@ -1198,11 +1520,29 @@ def add_subject():
             )
             db.commit()
             flash(f"Subject '{name}' ({semester}) added.", "success")
-            return redirect(url_for("pyq_hub"))
+            return redirect(url_for("add_subject"))
         except sqlite3.IntegrityError:
             flash("That subject already exists for this course and semester.", "error")
 
-    return render_template("add_subject.html", courses=courses)
+    subjects = db.execute(
+        """
+        SELECT s.*, c.code AS course_code
+        FROM subjects s
+        JOIN courses c ON s.course_id = c.id
+        ORDER BY c.code ASC, s.semester ASC, s.name ASC
+        """
+    ).fetchall()
+    return render_template("add_subject.html", courses=courses, subjects=subjects)
+
+
+@app.route("/admin/delete-subject/<int:subject_id>", methods=["POST"])
+@admin_required
+def admin_delete_subject(subject_id: int):
+    db = get_db()
+    db.execute("DELETE FROM subjects WHERE id = ?", (subject_id,))
+    db.commit()
+    flash("Subject deleted.", "success")
+    return redirect(url_for("add_subject"))
 
 
 @app.route("/edit-subject/<int:subject_id>", methods=["GET", "POST"])
