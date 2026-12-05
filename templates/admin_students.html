@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Student Suspension — CampusConnect{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2 style="margin-top:0;">Student Accounts &amp; Suspension</h2>
+  <p style="color:var(--muted); font-size:0.9rem;">
+    Suspend a student for a specific number of days or permanently if unwanted activity occurs.
+  </p>
+
+  {% if students %}
+    <table>
+      <thead>
+        <tr>
+          <th>Student</th>
+          <th>Course / Sem</th>
+          <th>Status</th>
+          <th>Suspend / Unsuspend</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+          {% set active_sub = (s.is_suspended == 1 and (not s.suspended_until or s.suspended_until > now_ts)) %}
+          <tr>
+            <td><strong>{{ s.name }}</strong><br><span style="color:var(--muted); font-size:0.82rem;">{{ s.email }}</span></td>
+            <td>{{ s.course_code or '—' }} · {{ s.semester or '—' }}</td>
+            <td>
+              {% if active_sub %}
+                <span class="badge amber">
+                  Suspended{% if s.suspended_until %} (Temp){% else %} (Permanent){% endif %}
+                </span>
+              {% else %}
+                <span class="badge green">Active</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if active_sub %}
+                <form method="POST" action="{{ url_for('admin_students') }}" style="display:inline; margin:0;">
+                  <input type="hidden" name="student_id" value="{{ s.id }}">
+                  <button type="submit" name="action" value="unsuspend" class="btn btn-teal" style="padding:0.38rem 0.75rem; font-size:0.8rem;">
+                    Lift Suspension
+                  </button>
+                </form>
+              {% else %}
+                <form method="POST" action="{{ url_for('admin_students') }}" style="display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; margin:0;">
+                  <input type="hidden" name="student_id" value="{{ s.id }}">
+                  <select name="duration_type" style="width:auto; margin:0; padding:0.35rem 0.55rem; font-size:0.82rem;">
+                    <option value="temporary">Temporary</option>
+                    <option value="permanent">Permanent</option>
+                  </select>
+                  <input type="number" name="days" min="1" placeholder="Days" style="width:76px; margin:0; padding:0.35rem 0.55rem; font-size:0.82rem;">
+                  <button type="submit" name="action" value="suspend" class="btn btn-danger" style="padding:0.38rem 0.75rem; font-size:0.8rem;">
+                    Suspend
+                  </button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p style="color:var(--muted); margin:0;">No registered students yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
