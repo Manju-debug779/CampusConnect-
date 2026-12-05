@@ -2,7 +2,7 @@
 {% block title %}Add Subject — CampusConnect{% endblock %}
 
 {% block content %}
-<div class="card" style="max-width:520px; margin:1.5rem auto;">
+<div class="card" style="max-width:580px; margin:1.5rem auto;">
   <h2 style="margin-top:0;">Add Subject</h2>
   <form method="POST" action="{{ url_for('add_subject') }}">
     <label for="course_id">Course *</label>
@@ -30,5 +30,26 @@
     <button type="submit" class="btn">Save Subject</button>
     <a href="{{ url_for('add_course') }}" class="btn btn-secondary">+ Add New Course</a>
   </form>
+</div>
+
+<div class="card" style="max-width:580px; margin:1rem auto;">
+  <h3 style="margin-top:0;">Existing Subjects</h3>
+  {% if subjects %}
+    {% for s in subjects %}
+      <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border); padding:0.55rem 0; gap:0.5rem;">
+        <div><strong>{{ s.name }}</strong> <span style="color:var(--muted); font-size:0.84rem;">({{ s.course_code }} · {{ s.semester }}{% if s.code %} · {{ s.code }}{% endif %})</span></div>
+        <div style="display:flex; gap:0.4rem;">
+          <a href="{{ url_for('edit_subject', subject_id=s.id) }}" class="btn btn-secondary" style="padding:0.3rem 0.65rem; font-size:0.78rem;">Edit</a>
+          {% if is_admin %}
+            <form method="POST" action="{{ url_for('admin_delete_subject', subject_id=s.id) }}" style="margin:0;">
+              <button type="submit" class="btn btn-danger" style="padding:0.3rem 0.65rem; font-size:0.78rem;">Delete</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p style="color:var(--muted); margin:0;">No subjects added yet.</p>
+  {% endif %}
 </div>
 {% endblock %}
