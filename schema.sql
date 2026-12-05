@@ -58,3 +58,49 @@ CREATE TABLE IF NOT EXISTS notices (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS internal_marks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_email TEXT NOT NULL,
+    course_id INTEGER NOT NULL,
+    semester TEXT NOT NULL,
+    subject_name TEXT NOT NULL,
+    marks_obtained REAL NOT NULL,
+    max_marks REAL NOT NULL DEFAULT 50,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS attendance_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_email TEXT NOT NULL,
+    course_id INTEGER NOT NULL,
+    semester TEXT NOT NULL,
+    subject_name TEXT NOT NULL,
+    attended_classes INTEGER NOT NULL DEFAULT 0,
+    total_classes INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS fee_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    fee_category TEXT NOT NULL CHECK(fee_category IN ('University Fees', 'Exam Fees', 'Event Fees')),
+    amount REAL NOT NULL,
+    course_id INTEGER,
+    semester TEXT,
+    due_date TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS fee_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fee_id INTEGER NOT NULL,
+    student_email TEXT NOT NULL,
+    student_name TEXT NOT NULL,
+    paid_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(fee_id, student_email),
+    FOREIGN KEY (fee_id) REFERENCES fee_items(id) ON DELETE CASCADE
+);
