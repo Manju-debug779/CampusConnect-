@@ -371,7 +371,9 @@
             </td>
             <td><strong>₹{{ '%.2f'|format(f.amount) }}</strong></td>
             <td>
-              {% if f.id in paid_fee_ids %}
+              {% if is_admin %}
+                <span class="badge">Posted by {{ f.admin_email or current_user_email or 'Admin' }}</span>
+              {% elif f.id in paid_fee_ids %}
                 <span class="badge green">Paid</span>
                 <a href="{{ url_for('download_fee_receipt', fee_id=f.id) }}" class="btn btn-teal" style="padding:0.35rem 0.7rem; font-size:0.78rem; margin-left:0.35rem;">
                   Download PDF
