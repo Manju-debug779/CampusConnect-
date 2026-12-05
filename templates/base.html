@@ -166,6 +166,7 @@
     .badge.teal { background: #ccfbf1; color: #115e59; }
     .badge.amber { background: #fef3c7; color: #92400e; }
     .badge.green { background: #dcfce7; color: #166534; }
+    .badge.red { background: #fee2e2; color: #991b1b; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -189,6 +190,7 @@
           <a class="nav-btn" href="{{ url_for('create_notice') }}">+ Notice</a>
         {% endif %}
         {% if is_admin %}
+          <a class="nav-btn" href="{{ url_for('admin_students') }}">Students</a>
           <a class="nav-btn primary" href="{{ url_for('manage_staff') }}">Role Credentials</a>
         {% endif %}
         <span class="user-chip">
