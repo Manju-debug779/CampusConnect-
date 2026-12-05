@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Admin 2-Step Verification — CampusConnect{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:440px; margin:2rem auto;">
+  <h2 style="margin-top:0;">Admin 2-Step Verification</h2>
+  <p style="color:var(--muted); font-size:0.9rem;">
+    Enter the 6-digit verification code sent to <strong>{{ email }}</strong> to finish signing in.
+  </p>
+  <form method="POST" action="{{ url_for('admin_verify_otp') }}">
+    <label for="otp">6-Digit OTP *</label>
+    <input type="text" id="otp" name="otp" maxlength="6" placeholder="123456" required>
+    <button type="submit" class="btn" style="width:100%;">Verify &amp; Open Admin Dashboard →</button>
+  </form>
+  <div style="margin-top:0.85rem; text-align:center;">
+    <a href="{{ url_for('admin_login') }}" style="color:var(--primary); font-size:0.88rem; font-weight:600; text-decoration:none;">
+      ← Back to Admin Login
+    </a>
+  </div>
+</div>
+{% endblock %}
